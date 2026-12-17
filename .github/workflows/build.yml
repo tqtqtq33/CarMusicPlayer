@@ -20,7 +20,6 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-          cache: gradle
 
       # 修正 gradlew 換行格式 / 權限；wrapper jar 若損毀才重新下載（-f：下載失敗就報錯，不會寫入假檔案）
       - name: Prepare Gradle wrapper
@@ -39,7 +38,7 @@ jobs:
         run: ./gradlew --version
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace --no-daemon
+        run: ./gradlew assembleDebug --stacktrace --no-daemon --refresh-dependencies
 
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
@@ -47,3 +46,4 @@ jobs:
           name: CarMusic-debug-${{ github.run_number }}
           path: app/build/outputs/apk/debug/*.apk
           retention-days: 30
+          
