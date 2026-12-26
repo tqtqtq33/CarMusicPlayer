@@ -1,0 +1,68 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+# 發布 Release 需要寫入權限
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      # 修正 gradlew 換行格式 / 權限；wrapper jar 若損毀才重新下載
+      - name: Prepare Gradle wrapper
+        run: |
+          sed -i 's/\r$//' gradlew
+          chmod +x gradlew
+          if ! unzip -tq gradle/wrapper/gradle-wrapper.jar > /dev/null 2>&1; then
+            echo "gradle-wrapper.jar 無效，重新下載"
+            mkdir -p gradle/wrapper
+            curl -fsSL "https://raw.githubusercontent.com/gradle/gradle/v8.6.0/gradle/wrapper/gradle-wrapper.jar" \
+              -o gradle/wrapper/gradle-wrapper.jar
+          fi
+          ls -l gradlew gradle/wrapper
+
+      - name: Gradle version
+        run: ./gradlew --version
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace --no-daemon --refresh-dependencies
+
+      - name: Upload Debug APK (Artifacts)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarMusic-debug-${{ github.run_number }}
+          path: app/build/outputs/apk/debug/*.apk
+          retention-days: 30
+
+      # 發布到 Releases：固定檔名 CarMusic.apk，下載網址永遠不變
+      # https://github.com/tqtqtq33/CarMusicPlayer/releases/latest/download/CarMusic.apk
+      - name: Publish APK to GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK=$(find app/build/outputs/apk/debug -name "*.apk" | head -n 1)
+          cp "$APK" CarMusic.apk
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest CarMusic.apk \
+            --target "${{ github.sha }}" \
+            --title "CarMusic 最新版（建置 #${{ github.run_number }}）" \
+            --notes "提交：${{ github.event.head_commit.message }}" \
+            --latest
